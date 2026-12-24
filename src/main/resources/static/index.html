@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spring AI Chat Assistant</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f3f6fa;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .chat-container {
+            width: 90%;
+            max-width: 750px;
+            height: 80vh;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .header {
+            background: #176b50;
+            color: white;
+            padding: 20px;
+            text-align: center;
+        }
+
+        .header h2 {
+            margin: 0 0 6px;
+        }
+
+        .header p {
+            margin: 0;
+            font-size: 13px;
+        }
+
+        .new-chat-area {
+            display: flex;
+            justify-content: flex-end;
+            padding: 12px 20px 0;
+        }
+
+        .new-chat-button {
+            background: #e7f3ed;
+            color: #176b50;
+            border: 1px solid #176b50;
+            padding: 9px 15px;
+        }
+
+        .new-chat-button:hover {
+            background: #d3eadd;
+        }
+
+        #messages {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+        }
+
+        .message {
+            padding: 12px 15px;
+            margin-bottom: 15px;
+            border-radius: 10px;
+            max-width: 85%;
+            line-height: 1.5;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        .user {
+            background: #dcefe7;
+            margin-left: auto;
+        }
+
+        .assistant {
+            background: #edf0f4;
+            margin-right: auto;
+        }
+
+        .input-area {
+            display: flex;
+            gap: 10px;
+            padding: 15px;
+            border-top: 1px solid #ddd;
+        }
+
+        input {
+            flex: 1;
+            padding: 13px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            font-size: 15px;
+            min-width: 0;
+        }
+
+        button {
+            padding: 12px 22px;
+            border: none;
+            border-radius: 8px;
+            background: #176b50;
+            color: white;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            background: #999;
+            cursor: not-allowed;
+        }
+
+        @media (max-width: 500px) {
+            .chat-container {
+                width: 100%;
+                height: 100vh;
+                border-radius: 0;
+            }
+
+            .input-area {
+                padding: 10px;
+            }
+
+            .input-area button {
+                padding: 12px 15px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="chat-container">
+
+    <div class="header">
+        <h2>Spring AI Chat Assistant</h2>
+        <p>Powered by Spring Boot, Spring AI and Ollama</p>
+    </div>
+
+    <div class="new-chat-area">
+        <button type="button" class="new-chat-button" id="newChatButton">
+            + New Chat
+        </button>
+    </div>
+
+    <div id="messages">
+        <div class="message assistant">
+            Hello! I'm your AI assistant powered by Llama 3.2.
+            How can I help you today?
+        </div>
+    </div>
+
+    <form class="input-area" id="chatForm">
+        <input
+                type="text"
+                id="messageInput"
+                placeholder="Type your message..."
+                autocomplete="off"
+                required
+        >
+
+        <button type="submit" id="sendButton">Send</button>
+    </form>
+
+</div>
+
+<script>
+    const chatForm = document.getElementById("chatForm");
+    const messageInput = document.getElementById("messageInput");
+    const messages = document.getElementById("messages");
+    const sendButton = document.getElementById("sendButton");
+    const newChatButton = document.getElementById("newChatButton");
+
+    let conversationId = null;
+
+    function addMessage(text, sender) {
+        const message = document.createElement("div");
+
+        message.className = `message ${sender}`;
+        message.textContent = text;
+
+        messages.appendChild(message);
+        messages.scrollTop = messages.scrollHeight;
+
+        return message;
+    }
+
+    async function resetChat() {
+        if (conversationId) {
+            try {
+                const response = await fetch(
+                    `/api/chat/${encodeURIComponent(conversationId)}`,
+                    { method: "DELETE" }
+                );
+
+                if (!response.ok) {
+                    throw new Error("Could not delete the previous conversation.");
+                }
+
+            } catch (error) {
+                console.error(error);
+                alert("Could not delete the previous conversation. Please try again.");
+                return;
+            }
+        }
+
+        conversationId = null;
+
+        messages.innerHTML = "";
+
+        addMessage(
+            "Hello! I'm your AI assistant powered by Llama 3.2. How can I help you today?",
+            "assistant"
+        );
+
+        messageInput.value = "";
+        messageInput.focus();
+    }
+    newChatButton.addEventListener("click", async function() {
+        if (sendButton.disabled) return;
+
+        newChatButton.disabled = true;
+
+        try {
+            await resetChat();
+        } finally {
+            newChatButton.disabled = false;
+        }
+    });
+
+    chatForm.addEventListener("submit", async function(event) {
+        event.preventDefault();
+
+        const message = messageInput.value.trim();
+
+        if (!message) return;
+
+        addMessage(message, "user");
+
+        messageInput.value = "";
+        sendButton.disabled = true;
+        newChatButton.disabled = true;
+
+        const loadingMessage = addMessage("Thinking...", "assistant");
+
+        try {
+            const response = await fetch("/api/chat", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    conversationId: conversationId,
+                    message: message
+                })
+            });
+
+            if (!response.ok) {
+                throw new Error("The server returned an error.");
+            }
+
+            const data = await response.json();
+
+            conversationId = data.conversationId;
+            loadingMessage.textContent = data.response;
+
+        } catch (error) {
+            loadingMessage.textContent =
+                "Sorry, something went wrong. Please try again.";
+
+            console.error(error);
+
+        } finally {
+            sendButton.disabled = false;
+            newChatButton.disabled = false;
+            messageInput.focus();
+            messages.scrollTop = messages.scrollHeight;
+        }
+    });
+</script>
+
+</body>
+</html>
